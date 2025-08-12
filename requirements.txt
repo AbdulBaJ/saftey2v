@@ -1,0 +1,9 @@
+# Minimal requirements for PPE Detection Dashboard
+streamlit
+streamlit-webrtc
+aiortc
+av
+opencv-python  # use opencv-python-headless on servers without display
+numpy
+mediapipe
+streamlit-autorefresh
