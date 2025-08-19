@@ -1,5 +1,5 @@
 # app.py
-# streamlit run app.py
+# Run: streamlit run app.py
 import time, math
 from dataclasses import dataclass
 import streamlit as st
@@ -18,11 +18,11 @@ h1 { margin-bottom: 0.2rem; }
 </style>
 """, unsafe_allow_html=True)
 
-# -------- Sidebar --------
+# -------- Sidebar & Nav --------
 st.sidebar.title("Menu")
 page = st.sidebar.radio("Go to", ["Live Detection", "About", "Settings"])
 
-# Global header
+# -------- Global header --------
 c1, c2 = st.columns([1, 6])
 with c1:
     st.image("assets/logo.png", width=160)
@@ -30,24 +30,27 @@ with c2:
     st.markdown("<h1>PPE Detection Dashboard</h1>", unsafe_allow_html=True)
 st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
-# Shared config (controls in Settings but applied in Live)
+# -------- Shared config (controls live + settings) --------
 if page in ("Live Detection", "Settings"):
-    st.sidebar.markdown("### Detection Parameters")
-    y_low_h  = st.sidebar.slider("Yellow Low H", 0, 179, 15)
-    y_low_s  = st.sidebar.slider("Yellow Low S", 0, 255, 40)
-    y_low_v  = st.sidebar.slider("Yellow Low V", 0, 255, 100)
-    y_high_h = st.sidebar.slider("Yellow High H", 0, 179, 45)
-    y_high_s = st.sidebar.slider("Yellow High S", 0, 255, 255)
-    y_high_v = st.sidebar.slider("Yellow High V", 0, 255, 255)
+    # Collapsible parameters (arrow up/down)
+    with st.sidebar.expander("Detection Parameters", expanded=False):
+        st.caption("Adjust HSV ranges and yellow coverage thresholds.")
+        y_low_h  = st.slider("Yellow Low H", 0, 179, 15)
+        y_low_s  = st.slider("Yellow Low S", 0, 255, 40)
+        y_low_v  = st.slider("Yellow Low V", 0, 255, 100)
+        y_high_h = st.slider("Yellow High H", 0, 179, 45)
+        y_high_s = st.slider("Yellow High S", 0, 255, 255)
+        y_high_v = st.slider("Yellow High V", 0, 255, 255)
 
-    helmet_pct = st.sidebar.slider("Helmet % yellow threshold", 0.5, 15.0, 3.0, 0.5)
-    vest_pct   = st.sidebar.slider("Vest % yellow threshold",   0.5, 25.0, 5.0, 0.5)
+        helmet_pct = st.slider("Helmet % yellow threshold", 0.5, 15.0, 3.0, 0.5)
+        vest_pct   = st.slider("Vest % yellow threshold",   0.5, 25.0, 5.0, 0.5)
 
-    match_dist = st.sidebar.slider("Match distance (px)", 20, 200, 75, 5)
-    ttl_secs   = st.sidebar.slider("Track TTL (s)", 1, 10, 3, 1)
-
-    show_debug = st.sidebar.checkbox("Show yellow mask (debug)", value=False)
-    res_choice = st.sidebar.selectbox("Camera resolution", ["640x480", "1280x720", "360x270"], index=0)
+    with st.sidebar.expander("Advanced", expanded=False):
+        st.caption("Tracking and performance tuning.")
+        match_dist = st.slider("Match distance (px)", 20, 200, 75, 5)
+        ttl_secs   = st.slider("Track TTL (s)", 1, 10, 3, 1)
+        show_debug = st.checkbox("Show yellow mask (debug)", value=False)
+        res_choice = st.selectbox("Camera resolution", ["640x480", "1280x720", "360x270"], index=0)
 
     width, height = map(int, res_choice.split("x"))
 
@@ -57,6 +60,7 @@ if page in ("Live Detection", "Settings"):
         helmet_yellow_pct=helmet_pct, vest_yellow_pct=vest_pct,
     )
 else:
+    # Defaults when not on Live/Settings
     cfg = DetectorConfig()
     show_debug, width, height, match_dist, ttl_secs = False, 640, 480, 75, 3
 
@@ -98,7 +102,7 @@ if page == "Live Detection":
             dtype = det['type']
             best, best_d, best_idx = None, 1e9, -1
             for i, t in enumerate(self.tracked):
-                if t.type != dtype: 
+                if t.type != dtype:
                     continue
                 d = math.hypot(cx - t.centroid[0], cy - t.centroid[1])
                 if d < best_d:
@@ -121,11 +125,10 @@ if page == "Live Detection":
         def recv(self, frame: av.VideoFrame) -> av.VideoFrame:
             bgr = frame.to_ndarray(format="bgr24")
             if self.show_debug:
-                out, dets, dbg = self.detector.detect_ppe(bgr, return_debug=True)
+                annotated, dets, dbg = self.detector.detect_ppe(bgr, return_debug=True)
                 self.debug_mask = dbg.get("yellow_mask")
             else:
-                out, dets = self.detector.detect_ppe(bgr), None
-                out, dets = out  # unpack (annotated, detections)
+                annotated, dets = self.detector.detect_ppe(bgr)
 
             for d in dets:
                 self._match_or_add(d)
@@ -134,11 +137,12 @@ if page == "Live Detection":
             now = datetime.now()
             self.tracked = [t for t in self.tracked if (now - t.last_seen) <= self.removal_ttl]
 
-            # FPS overlay
+            # FPS overlay (optional)
             self._update_fps()
-            #cv2.putText(out, f"FPS: {self.fps:.1f}", (10, 20),
-                        #cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
-            return av.VideoFrame.from_ndarray(out, format="bgr24")
+            # cv2.putText(annotated, f"FPS: {self.fps:.1f}", (10, 20),
+            #             cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+
+            return av.VideoFrame.from_ndarray(annotated, format="bgr24")
 
     stream_col, summary_col = st.columns([7, 5])
     with stream_col:
@@ -163,7 +167,7 @@ if page == "Live Detection":
             st.metric("Helmets", vt.helmet_total)
             st.metric("Vests", vt.vest_total)
             st.metric("Total Detections", vt.helmet_total + vt.vest_total)
-            #st.metric("FPS", f"{vt.fps:.1f}")
+            # st.metric("FPS", f"{vt.fps:.1f}")
 
 elif page == "About":
     st.subheader("📄 About This Project")
